@@ -1,0 +1,47 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+
+  chronovec-api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      CHRONOVEC_DATA_DIR: /data/chronovec_db
+    volumes:
+      - chronovec_data:/data
+    depends_on:
+      - redis
+
+  chronovec-worker:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    command: ["python3", "-m", "server.stream_worker"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      CHRONOVEC_DATA_DIR: /data/chronovec_db
+      CHRONOVEC_FLUSH_ROWS: "65536"
+      CHRONOVEC_FLUSH_INTERVAL_SEC: "1.0"
+    volumes:
+      - chronovec_data:/data
+    depends_on:
+      - redis
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./server/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - chronovec-api
+
+volumes:
+  chronovec_data:
